@@ -1,0 +1,11 @@
+/*
+  # Cross-Origin-Opener-Policy: safe to add (isolates browsing context).
+  # Cross-Origin-Embedder-Policy: require-corp NAO é adicionado intencionalmente.
+  #   stlite 0.75.0 (modo padrão, sem sharedWorker:true) usa Worker comum e NÃO
+  #   requer SharedArrayBuffer real. A única ocorrência de SAB no bundle é o
+  #   fallback do protobuf: "SAB ? SAB : ArrayBuffer". Adicionar COEP quebraria
+  #   recursos do CDN (jsdelivr/Pyodide) que nem sempre servem CORP: cross-origin.
+  Cross-Origin-Opener-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer

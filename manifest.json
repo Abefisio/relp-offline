@@ -1,0 +1,18 @@
+{
+  "name": "RELP Thermal Analysis",
+  "short_name": "RELP",
+  "description": "Análise de imagens térmicas FLIR — Instituto Dr. da Dor",
+  "display": "standalone",
+  "background_color": "#18233f",
+  "theme_color": "#18233f",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./assets/relp_white.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

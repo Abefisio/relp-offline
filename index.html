@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RELP Thermal Analysis — Offline</title>
+
+  <!-- PWA: manifesto e ícone -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./assets/relp_white.png" />
+
+  <!-- iOS: "Adicionar à Tela de Início" (Safari não lê o manifest para isso) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RELP" />
+  <link rel="apple-touch-icon" href="./assets/relp_white.png" />
+
+  <!-- Registro do Service Worker (antes do stlite para que fique ativo o quanto antes) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js')
+        .catch(err => console.warn('SW registro falhou:', err));
+    }
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/@stlite/mountable@0.75.0/build/stlite.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #18233f; }
+    #root { height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    // flyr é pure Python (numpy + pillow apenas).
+    // Carregamos os 31 .py via URL local em vez de micropip (sem wheel py3-none-any no PyPI).
+    const FLYR_FILES = [
+      "__init__.py",
+      "camera_metadata.py",
+      "dtypes.py",
+      "edges.py",
+      "embedded_image.py",
+      "flyr.py",
+      "measurement_info.py",
+      "normalization.py",
+      "palette_info.py",
+      "picture_in_picture.py",
+      "records.py",
+      "thermal.py",
+      "thermogram.py",
+      "msx/__init__.py",
+      "msx/algorithms.py",
+      "msx/estimator.py",
+      "palettes/__init__.py",
+      "palettes/cividis.py",
+      "palettes/copper.py",
+      "palettes/embedded.py",
+      "palettes/gist_earth.py",
+      "palettes/gist_rainbow.py",
+      "palettes/hot.py",
+      "palettes/inferno.py",
+      "palettes/jet.py",
+      "palettes/magma.py",
+      "palettes/ocean.py",
+      "palettes/plasma.py",
+      "palettes/rainbow.py",
+      "palettes/terrain.py",
+      "palettes/turbo.py",
+      "palettes/viridis.py",
+    ];
+
+    const flyrFiles = {};
+    for (const f of FLYR_FILES) {
+      flyrFiles[`flyr/${f}`] = { url: `/flyr/${f}` };
+    }
+
+    stlite.mount(
+      {
+        requirements: ["numpy", "Pillow", "matplotlib", "pandas", "plotly", "fpdf2"],
+        entrypoint: "app.py",
+        files: {
+          ...flyrFiles,
+
+          // ── Entrypoint ────────────────────────────────────────────────────
+          "app.py": { url: "/app_offline.py" },
+
+          // ── Paletas e visibilidade (JSON, texto) ──────────────────────────
+          "assets/palettes/visionfy_palettes.json":
+            { url: "/assets/palettes/visionfy_palettes.json" },
+          "assets/palettes/palette_visibility.json":
+            { url: "/assets/palettes/palette_visibility.json" },
+
+          // ── Fonte Montserrat (CSS, texto) ─────────────────────────────────
+          "assets/montserrat.css":
+            { url: "/assets/montserrat.css" },
+
+          // ── Logos (PNG, binário) ──────────────────────────────────────────
+          "assets/relp_white.png":
+            { url: "/assets/relp_white.png",  encoding: "binary" },
+          "assets/Instituto.png":
+            { url: "/assets/Instituto.png",   encoding: "binary" },
+          "assets/relp_color.png":
+            { url: "/assets/relp_color.png",  encoding: "binary" },
+
+          // ── Fontes DejaVu para o laudo PDF (TTF, binário) ─────────────────
+          "assets/fonts/DejaVuSans.ttf":
+            { url: "/assets/fonts/DejaVuSans.ttf",      encoding: "binary" },
+          "assets/fonts/DejaVuSans-Bold.ttf":
+            { url: "/assets/fonts/DejaVuSans-Bold.ttf", encoding: "binary" },
+        }
+      },
+      document.getElementById("root")
+    );
+  </script>
+</body>
+</html>
