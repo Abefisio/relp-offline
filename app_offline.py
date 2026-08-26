@@ -750,6 +750,86 @@ def build_laudo_pdf(m1, m2, points, patient_name, protocolo, session_date="", re
     return bytes(pdf.output())
 
 
+def build_assimetria_pdf(m1, m2, diff, max_abs, delta_min, delta_avg, delta_max,
+                          assimetria_relevante, colorscale, span_min, span_max,
+                          diff_delta, label1, label2,
+                          patient_name="", session_date="", report=None):
+    """Gera o laudo PDF (bytes) de assimetria contralateral com as métricas globais."""
+    cmap_img = _mpl_cmap(colorscale)
+
+    def _render(matrix, cmap, vmin, vmax):
+        fig, ax = plt.subplots(figsize=(5, 4))
+        im = ax.imshow(matrix, cmap=cmap, vmin=vmin, vmax=vmax, interpolation="bicubic")
+        ax.axis("off")
+        fig.colorbar(im, ax=ax, label="°C")
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            fig.savefig(tmp.name, dpi=120, bbox_inches="tight")
+        plt.close(fig)
+        return tmp.name
+
+    png1     = _render(m1,   cmap_img,        span_min,    span_max)
+    png2     = _render(m2,   cmap_img,        span_min,    span_max)
+    png_diff = _render(diff, plt.cm.RdBu_r,  -diff_delta,  diff_delta)
+
+    pdf = FPDF()
+    pdf.add_font("DejaVu", "",  os.path.join(_FONT_DIR, "DejaVuSans.ttf"))
+    pdf.add_font("DejaVu", "B", os.path.join(_FONT_DIR, "DejaVuSans-Bold.ttf"))
+    pdf.add_page()
+    pdf.set_y(_pdf_brand_header(pdf))
+    pdf.set_text_color(*_BRAND_NAVY)
+    pdf.set_font("DejaVu", "B", 15)
+    pdf.cell(0, 10, "RELP Thermal Analysis — Laudo de Assimetria Contralateral", ln=True)
+    pdf.set_text_color(0, 0, 0)
+    pdf.set_font("DejaVu", "", 10)
+    pdf.cell(0, 7, "Paciente: "       + (patient_name or "—"), ln=True)
+    pdf.cell(0, 7, "Data da Sessão: " + (session_date or "—"), ln=True)
+    pdf.cell(0, 7, "Gerado em: "      + datetime.now().strftime("%d/%m/%Y %H:%M:%S"), ln=True)
+    pdf.ln(2)
+
+    # Linha D / E lado a lado
+    y = pdf.get_y()
+    pdf.set_font("DejaVu", "B", 10)
+    pdf.set_xy(10,  y); pdf.cell(90, 6, label1, align="C")
+    pdf.set_xy(110, y); pdf.cell(90, 6, label2, align="C")
+    pdf.image(png1, x=10,  y=y + 7, w=90)
+    pdf.image(png2, x=110, y=y + 7, w=90)
+    pdf.set_y(y + 7 + 78)
+
+    # Mapa de diferença centralizado
+    pdf.set_font("DejaVu", "B", 10)
+    pdf.cell(0, 6, "Mapa de Diferença (ΔT = " + label1 + " − " + label2 + ")",
+             align="C", ln=True)
+    y2 = pdf.get_y()
+    pdf.image(png_diff, x=60, y=y2 + 2, w=90)
+    pdf.set_y(y2 + 2 + 78)
+    pdf.ln(4)
+
+    # Bloco de métricas
+    pdf.set_font("DejaVu", "B", 12)
+    pdf.cell(0, 8, "Métricas de Assimetria", ln=True)
+    pdf.set_font("DejaVu", "", 10)
+    pdf.cell(0, 7, f"Diferença Máxima Absoluta: {max_abs:.2f} °C", ln=True)
+    pdf.cell(0, 7, f"ΔT Mínimo: {delta_min:+.2f} °C", ln=True)
+    pdf.cell(0, 7, f"ΔT Médio:  {delta_avg:+.2f} °C", ln=True)
+    pdf.cell(0, 7, f"ΔT Máximo: {delta_max:+.2f} °C", ln=True)
+    pdf.ln(3)
+    pdf.set_font("DejaVu", "B", 10)
+    if assimetria_relevante:
+        pdf.set_text_color(180, 0, 0)
+        pdf.multi_cell(0, 7, (
+            f"Assimetria relevante detectada: ΔT de {max_abs:.2f}°C "
+            "(referência clínica: ΔT ≥ 0,5°C — "
+            "literatura de meta-análise)."
+        ))
+    else:
+        pdf.set_text_color(0, 120, 0)
+        pdf.cell(0, 7, "Sem assimetria clinicamente relevante (ΔT < 0,5°C).", ln=True)
+    pdf.set_text_color(0, 0, 0)
+
+    _pdf_footer(pdf, report, "DejaVu", True)
+    return bytes(pdf.output())
+
+
 def resize_to(matrix, shape):
     """Redimensiona uma matriz de temperatura (float) para `shape` = (linhas, colunas)."""
     h, w = shape
@@ -1195,6 +1275,20 @@ def comparison_mode(mode, label1, label2):
             )
         else:
             st.success("Sem assimetria clinicamente relevante (ΔT < 0,5°C)")
+        st.download_button(
+            "Exportar Laudo PDF",
+            data=build_assimetria_pdf(
+                m1, m2, diff, max_abs, delta_min, delta_avg, delta_max,
+                max_abs >= 0.5, colorscale, span_min, span_max, diff_delta,
+                label1, label2,
+                st.session_state.get("patient_name", ""),
+                st.session_state.get("session_date", ""),
+                st.session_state.get("report_cfg"),
+            ),
+            file_name="laudo_assimetria.pdf",
+            mime="application/pdf",
+            key="assimetria_pdf",
+        )
         return
 
     # ---- modo Evolução Temporal (Antes x Depois) ----

@@ -13,23 +13,94 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="RELP" />
-  <link rel="apple-touch-icon" href="./assets/relp_white.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
 
-  <!-- Registro do Service Worker (antes do stlite para que fique ativo o quanto antes) -->
+  <!-- Registro do Service Worker + persistent storage + aviso offline-ready -->
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./service-worker.js')
-        .catch(err => console.warn('SW registro falhou:', err));
-    }
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+
+      // Toast "pronto para offline"
+      function showOfflineToast() {
+        var t = document.getElementById('offline-toast');
+        if (!t || t.dataset.shown) return;
+        t.dataset.shown = '1';
+        t.style.display = 'block';
+        t.style.opacity = '1';
+        setTimeout(function () {
+          t.style.transition = 'opacity 1.2s ease';
+          t.style.opacity = '0';
+          setTimeout(function () { t.style.display = 'none'; }, 1300);
+        }, 5000);
+      }
+
+      // Detecta quando o stlite começa a renderizar (iframe ou div injetada em #root)
+      // → espera mais 30s para wheels terminarem de cachear → mostra toast
+      var offlineTimerStarted = false;
+      function armRenderObserver() {
+        var root = document.getElementById('root');
+        if (!root) return;
+        var obs = new MutationObserver(function () {
+          if (offlineTimerStarted) return;
+          if (root.children.length > 0) {
+            offlineTimerStarted = true;
+            obs.disconnect();
+            setTimeout(showOfflineToast, 30000);
+          }
+        });
+        obs.observe(root, { childList: true });
+      }
+
+      // Registra o SW
+      navigator.serviceWorker.register('./service-worker.js', { scope: './' })
+        .then(function () {
+          // Pede armazenamento persistente (evita que iOS expulse o cache)
+          if (navigator.storage && navigator.storage.persist) {
+            navigator.storage.persist().catch(function () {});
+          }
+          armRenderObserver();
+        })
+        .catch(function (err) {
+          console.warn('[RELP] SW registro falhou:', err);
+          armRenderObserver(); // tenta mostrar o toast mesmo assim
+        });
+
+      // Mensagem do SW quando ele ativa (reforço: inicia o timer se ainda não iniciado)
+      navigator.serviceWorker.addEventListener('message', function (evt) {
+        if (evt.data && evt.data.type === 'SW_ACTIVE') {
+          armRenderObserver();
+        }
+      });
+    })();
   </script>
 
   <script src="https://cdn.jsdelivr.net/npm/@stlite/mountable@0.75.0/build/stlite.js"></script>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; background: #18233f; }
     #root { height: 100vh; }
+    #offline-toast {
+      display: none;
+      opacity: 0;
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #22c55e;
+      color: #fff;
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-family: system-ui, sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      z-index: 99999;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+      white-space: nowrap;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
+  <div id="offline-toast">✓ App pronto para uso offline</div>
   <div id="root"></div>
   <script>
     // flyr é pure Python (numpy + pillow apenas).
